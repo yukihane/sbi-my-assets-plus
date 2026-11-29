@@ -125,7 +125,7 @@ for (const [name, executablePath] of Object.entries(browsers)) {
       const root = document.querySelector("main #sbi-my-assets-plus")?.shadowRoot;
       return root?.querySelector("button") && !root.querySelector("input[type=file]")
         && root.querySelector("[name=scope]").value === "balancesWithoutIdeco"
-        && root.querySelector("#scope-note").textContent.includes("iDeCoの掛金は外部入金に含めません")
+        && root.querySelector("#scope-note").textContent.includes("iDeCoの掛金で増えた分も運用益として表示されます")
         && !root.querySelector("tbody");
     }));
     await page.evaluate(() => {
