@@ -95,13 +95,15 @@ export function mountLive(root: ShadowRoot, form: HTMLFormElement, scope: HTMLSe
       label.append(key + " ", select); review.append(label);
     }
   }
-  scope.addEventListener("change", () => {
+  function renderScope() {
     try {
       render();
     } catch {
+      review.hidden = true;
       output.textContent = "この集計対象の評価額を読み取れません。";
     }
-  });
+  }
+  scope.addEventListener("change", renderScope);
   review.hidden = true;
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -152,7 +154,8 @@ export function mountLive(root: ShadowRoot, form: HTMLFormElement, scope: HTMLSe
         status.textContent = statement.reason instanceof Error && statement.reason.message
           ? statement.reason.message : "入出金明細を読み取れませんでした。";
       }
-      render(); scope.disabled = false;
+      scope.disabled = false;
+      renderScope();
     } catch (error) {
       scope.disabled = true; review.hidden = true;
       status.textContent = error instanceof Error ? error.message : "取得に失敗しました。";

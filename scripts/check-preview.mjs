@@ -54,13 +54,14 @@ for (const [name, executablePath] of Object.entries(browsers)) {
       const files = new DataTransfer();
       const balances = [[Date.parse("2040-01-01T00:00:00+09:00"), 765432]];
       const balancesWithoutDepositAndIdeco = [[balances[0][0], 4000]];
-      files.items.add(new File([JSON.stringify({ balances, balancesWithoutDepositAndIdeco })], "fixture.json"));
+      const balancesWithoutIdeco = [[balances[0][0], 6000]];
+      files.items.add(new File([JSON.stringify({ balances, balancesWithoutIdeco, balancesWithoutDepositAndIdeco })], "fixture.json"));
       input.files = files.files;
       input.dispatchEvent(new Event("change"));
     });
     await page.waitForFunction(() => {
       const root = document.querySelector("#sbi-my-assets-plus").shadowRoot;
-      return root.querySelector("tbody tr")?.textContent.includes("2040-01-01");
+      return root.querySelector("tbody td:nth-child(2)")?.textContent === "6,000 円";
     });
     assert.deepEqual(await read(), { profit: "—", charts: 2, rows: 1, error: "" });
     await page.evaluate(() => {
@@ -123,6 +124,8 @@ for (const [name, executablePath] of Object.entries(browsers)) {
     assert.ok(await page.evaluate(() => {
       const root = document.querySelector("main #sbi-my-assets-plus")?.shadowRoot;
       return root?.querySelector("button") && !root.querySelector("input[type=file]")
+        && root.querySelector("[name=scope]").value === "balancesWithoutIdeco"
+        && root.querySelector("#scope-note").textContent.includes("iDeCoの掛金は外部入金に含めません")
         && !root.querySelector("tbody");
     }));
     await page.evaluate(() => {
@@ -151,8 +154,8 @@ for (const [name, executablePath] of Object.entries(browsers)) {
     await page.evaluate(() => document.querySelector("#sbi-my-assets-plus").shadowRoot.querySelector("form").requestSubmit());
     await page.waitForFunction(() => {
       const root = document.querySelector("#sbi-my-assets-plus").shadowRoot;
-      return root.querySelector("dd")?.textContent === "1,030,000 円" &&
-        root.querySelector("dl div:nth-child(2) dd")?.textContent === "+30,000 円";
+      return root.querySelector("dd")?.textContent === "910,000 円" &&
+        root.querySelector("dl div:nth-child(2) dd")?.textContent === "+10,000 円";
     });
     const inspection = await page.evaluate(() => {
       const figure = document.querySelector("#sbi-my-assets-plus").shadowRoot.querySelector("figure");
@@ -172,8 +175,8 @@ for (const [name, executablePath] of Object.entries(browsers)) {
       return { latest, first, initialDate, pointerDate: dates.value, silhouettes: new Set(masks).size };
     });
     assert.deepEqual(inspection, {
-      latest: ["1,230,000 円", "1,200,000 円", "1,030,000 円"],
-      first: ["1,000,000 円", "1,000,000 円", "1,000,000 円"],
+      latest: ["1,110,000 円", "1,100,000 円", "910,000 円"],
+      first: ["900,000 円", "900,000 円", "900,000 円"],
       initialDate: "2025-01-08", pointerDate: "2025-01-08", silhouettes: 3
     });
     const changeScope = key => page.evaluate(value => {
@@ -181,11 +184,12 @@ for (const [name, executablePath] of Object.entries(browsers)) {
       select.value = value;
       select.dispatchEvent(new Event("change"));
     }, key);
-    await changeScope("balancesWithoutIdeco");
     assert.deepEqual(await read(), { profit: "+10,000 円", charts: 2, rows: 2, error: "" });
     assert.deepEqual((await changeBase("2025-01-01")).lastAmounts, ["910,000 円", "10,000 円"]);
     assert.deepEqual((await changeBase("2025-01-08")).lastAmounts, ["1,110,000 円", "0 円"]);
     await changeScope("balances");
+    await changeBase("");
+    assert.deepEqual(await read(), { profit: "+30,000 円", charts: 2, rows: 2, error: "" });
     const last = await changeBase("2025-01-08");
     assert.equal(last.firstProfit, "0 円");
     assert.deepEqual(await read(), { profit: "0 円", charts: 2, rows: 1, error: "" });

@@ -28,7 +28,8 @@ function mountPanel(container: HTMLElement, preview: boolean) {
     <form>
       <fieldset><legend>評価額の照合</legend>
         <label>My資産の評価額JSON <input name="json" type="file" accept=".json,application/json"></label>
-        <label>集計対象 <select name="scope" disabled></select></label>
+        <label>集計対象 <select name="scope" aria-describedby="scope-note" disabled></select></label>
+        <p id="scope-note">iDeCoの掛金は外部入金に含めません。「預り金・iDeCoを含む」を選ぶと、基準日後に反映された掛金も累積運用損益に含まれます。</p>
         <small>選択すると実際の評価額を表示します。テスト明細は使用しません。</small>
       </fieldset>
       <fieldset id="sample"><legend>架空データの集計</legend>
@@ -42,6 +43,7 @@ function mountPanel(container: HTMLElement, preview: boolean) {
   const form = root.querySelector("form")!;
   const scope = form.querySelector("select")!;
   for (const { key, label } of balanceSeries) scope.add(new Option(label, key));
+  scope.value = "balancesWithoutIdeco";
   if (!preview) {
     mountLive(root, form, scope);
     container.append(host);
