@@ -82,7 +82,8 @@ for (const [name, executablePath] of Object.entries(browsers)) {
           [Date.parse("2025-01-01T00:00:00+09:00"), 1000000],
           [Date.parse("2025-01-08T00:00:00+09:00"), 1230000]
         ];
-        void request.respond({ status: valuationStatus, contentType: "text/plain", body: JSON.stringify({ balances }) });
+        const balancesWithoutIdeco = [[balances[0][0], 900000], [balances[1][0], 1110000]];
+        void request.respond({ status: valuationStatus, contentType: "text/plain", body: JSON.stringify({ balances, balancesWithoutIdeco }) });
       } else if (request.url().startsWith("https://site.sbisec.co.jp/exchange/api/order/histories?")) {
         void request.respond({ contentType: "application/json", body: JSON.stringify({
           message: null, orderDetails: fxOrders, page: { pageNum: 1, pageSize: 10, totalCount: fxOrders.length,
@@ -175,6 +176,16 @@ for (const [name, executablePath] of Object.entries(browsers)) {
       first: ["1,000,000 円", "1,000,000 円", "1,000,000 円"],
       initialDate: "2025-01-08", pointerDate: "2025-01-08", silhouettes: 3
     });
+    const changeScope = key => page.evaluate(value => {
+      const select = document.querySelector("#sbi-my-assets-plus").shadowRoot.querySelector("[name=scope]");
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+    }, key);
+    await changeScope("balancesWithoutIdeco");
+    assert.deepEqual(await read(), { profit: "+10,000 円", charts: 2, rows: 2, error: "" });
+    assert.deepEqual((await changeBase("2025-01-01")).lastAmounts, ["910,000 円", "10,000 円"]);
+    assert.deepEqual((await changeBase("2025-01-08")).lastAmounts, ["1,110,000 円", "0 円"]);
+    await changeScope("balances");
     const last = await changeBase("2025-01-08");
     assert.equal(last.firstProfit, "0 円");
     assert.deepEqual(await read(), { profit: "0 円", charts: 2, rows: 1, error: "" });

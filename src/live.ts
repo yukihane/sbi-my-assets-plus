@@ -39,15 +39,15 @@ export function mountLive(root: ShadowRoot, form: HTMLFormElement, scope: HTMLSe
 
   function render() {
     const selected = balanceSeries[scope.selectedIndex];
-    const full = selected.key === "balances";
-    review.hidden = !full || !review.childElementCount;
+    const includesCash = selected.key === "balances" || selected.key === "balancesWithoutIdeco";
+    review.hidden = !includesCash || !review.childElementCount;
     let history = readValuations(balances, selected.key);
-    if (full && coverage) {
+    if (includesCash && coverage) {
       const { start, end } = coverage;
       history = history.filter(point => start <= point.date && point.date <= end);
     }
-    output.replaceChildren(results(history, full ? entries : [], full ? coverage : null));
-    if (!full) output.prepend("この集計対象では資金移動の分類が未確認のため、評価額のみ表示します。");
+    output.replaceChildren(results(history, includesCash ? entries : [], includesCash ? coverage : null));
+    if (!includesCash) output.prepend("預り金を除いた集計対象では、評価額のみ表示します。");
     else if (coverage) {
       if (installments.length) {
         const details = document.createElement("details");
