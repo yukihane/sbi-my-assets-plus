@@ -64,13 +64,6 @@ for (const [name, executablePath] of Object.entries(browsers)) {
       return root.querySelector("tbody td:nth-child(2)")?.textContent === "6,000 円";
     });
     assert.deepEqual(await read(), { profit: "—", charts: 2, rows: 1, error: "" });
-    await page.evaluate(() => {
-      const select = document.querySelector("#sbi-my-assets-plus").shadowRoot.querySelector("[name=scope]");
-      select.value = "balancesWithoutDepositAndIdeco";
-      select.dispatchEvent(new Event("change"));
-    });
-    await page.waitForFunction(() =>
-      document.querySelector("#sbi-my-assets-plus").shadowRoot.querySelector("tbody td:nth-child(2)")?.textContent === "4,000 円");
     // Serve a local fixture at the target URL. No request goes to the real site.
     await page.setRequestInterception(true);
     let valuationStatus = 403;
@@ -124,8 +117,8 @@ for (const [name, executablePath] of Object.entries(browsers)) {
     assert.ok(await page.evaluate(() => {
       const root = document.querySelector("main #sbi-my-assets-plus")?.shadowRoot;
       return root?.querySelector("button") && !root.querySelector("input[type=file]")
-        && root.querySelector("[name=scope]").value === "balancesWithoutIdeco"
-        && root.querySelector("#scope-note").textContent.includes("iDeCoの掛金で増えた分も運用益として表示されます")
+        && !root.querySelector("form select")
+        && root.querySelector("form").textContent.includes("iDeCoを除いた証券口座の資産")
         && !root.querySelector("tbody");
     }));
     await page.evaluate(() => {
@@ -179,18 +172,10 @@ for (const [name, executablePath] of Object.entries(browsers)) {
       first: ["900,000 円", "900,000 円", "900,000 円"],
       initialDate: "2025-01-08", pointerDate: "2025-01-08", silhouettes: 3
     });
-    const changeScope = key => page.evaluate(value => {
-      const select = document.querySelector("#sbi-my-assets-plus").shadowRoot.querySelector("[name=scope]");
-      select.value = value;
-      select.dispatchEvent(new Event("change"));
-    }, key);
     assert.deepEqual(await read(), { profit: "+10,000 円", charts: 2, rows: 2, error: "" });
     assert.deepEqual((await changeBase("2025-01-01")).lastAmounts, ["910,000 円", "10,000 円"]);
-    assert.deepEqual((await changeBase("2025-01-08")).lastAmounts, ["1,110,000 円", "0 円"]);
-    await changeScope("balances");
-    await changeBase("");
-    assert.deepEqual(await read(), { profit: "+30,000 円", charts: 2, rows: 2, error: "" });
     const last = await changeBase("2025-01-08");
+    assert.deepEqual(last.lastAmounts, ["1,110,000 円", "0 円"]);
     assert.equal(last.firstProfit, "0 円");
     assert.deepEqual(await read(), { profit: "0 円", charts: 2, rows: 1, error: "" });
     await page.evaluate(() => {
@@ -205,8 +190,8 @@ for (const [name, executablePath] of Object.entries(browsers)) {
     await changeBase("");
     await page.waitForFunction(() => {
       const root = document.querySelector("#sbi-my-assets-plus").shadowRoot;
-      return root.querySelector("dd")?.textContent === "1,130,000 円" &&
-        root.querySelector("dl div:nth-child(2) dd")?.textContent === "+130,000 円";
+      return root.querySelector("dd")?.textContent === "1,010,000 円" &&
+        root.querySelector("dl div:nth-child(2) dd")?.textContent === "+110,000 円";
     });
     fxOrders = [{ businessDate: "2025-01-07", netAmount: "100000", currencyCode: "USD",
       buySellCode: "SELL", exchangeTradeType: "REAL", orderNo: "fixture", orderEventId: "fixture-event",
@@ -215,7 +200,7 @@ for (const [name, executablePath] of Object.entries(browsers)) {
     await page.waitForFunction(() => {
       const root = document.querySelector("#sbi-my-assets-plus").shadowRoot;
       return root.querySelector("#results").textContent.includes("米ドルの両替1件") &&
-        root.querySelector("dd")?.textContent === "1,130,000 円";
+        root.querySelector("dd")?.textContent === "1,010,000 円";
     });
     await page.evaluate(() => {
       globalThis.includeInstallment = true;
@@ -227,7 +212,7 @@ for (const [name, executablePath] of Object.entries(browsers)) {
       return summary?.textContent === "照合済みのクレカ積立（1組）" &&
         summary.parentElement.querySelector("tbody tr")?.textContent === "2025-01-022025-01-081,000 円" &&
         root.querySelector("#results").textContent.includes("貴金属口座への振替1件") &&
-        root.querySelector("dd")?.textContent === "1,129,500 円";
+        root.querySelector("dd")?.textContent === "1,009,500 円";
     });
     console.log(await browser.version(), "プレビュー・模擬サービスからの取得と集計 OK");
   } finally {

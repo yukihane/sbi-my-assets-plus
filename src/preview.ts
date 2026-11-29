@@ -1,7 +1,7 @@
 import { decodeCsv, readFlows } from "./csv.ts";
 import { createResultsView } from "./panel.ts";
 import { mountLive } from "./live.ts";
-import { balanceSeries, readValuations } from "./valuations.ts";
+import { readValuations } from "./valuations.ts";
 import { coverage, layout, sampleCsv, valuations } from "./preview-data.ts";
 
 function mountPanel(container: HTMLElement, preview: boolean) {
@@ -28,8 +28,7 @@ function mountPanel(container: HTMLElement, preview: boolean) {
     <form>
       <fieldset><legend>評価額の照合</legend>
         <label>My資産の評価額JSON <input name="json" type="file" accept=".json,application/json"></label>
-        <label>集計対象 <select name="scope" aria-describedby="scope-note" disabled></select></label>
-        <p id="scope-note">「預り金・iDeCoを含む」を選ぶと、基準日より後にiDeCoの掛金で増えた分も運用益として表示されます。証券口座の入出金明細からは、iDeCoの掛金を判別できないためです。</p>
+        <p>集計対象は、iDeCoを除いた証券口座の資産です。預り金も含みます。</p>
         <small>選択すると実際の評価額を表示します。テスト明細は使用しません。</small>
       </fieldset>
       <fieldset id="sample"><legend>架空データの集計</legend>
@@ -41,15 +40,11 @@ function mountPanel(container: HTMLElement, preview: boolean) {
     </form>
     <p role="alert"></p><div id="results"></div>`;
   const form = root.querySelector("form")!;
-  const scope = form.querySelector("select")!;
-  for (const { key, label } of balanceSeries) scope.add(new Option(label, key));
-  scope.value = "balancesWithoutIdeco";
   if (!preview) {
-    mountLive(root, form, scope);
+    mountLive(root, form);
     container.append(host);
     return;
   }
-  scope.addEventListener("change", () => void refresh());
   const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   if (preview) {
     input("start").value = coverage.start;
@@ -64,7 +59,6 @@ function mountPanel(container: HTMLElement, preview: boolean) {
     output.replaceChildren();
     error.textContent = "";
     const jsonFile = input("json").files?.[0];
-    scope.disabled = !jsonFile;
     try {
       if (jsonFile) {
         let data: unknown;
@@ -74,7 +68,7 @@ function mountPanel(container: HTMLElement, preview: boolean) {
           throw new Error("JSONファイルを読み込めません。形式を確認してください。");
         }
         if (current !== revision) return;
-        const history = readValuations(data, balanceSeries[scope.selectedIndex].key);
+        const history = readValuations(data);
         output.replaceChildren(results(history, [], null));
         return;
       }

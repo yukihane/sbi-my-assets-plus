@@ -4,9 +4,9 @@ import { adjacentBusinessDay } from "./business-day.ts";
 import { reconcileInstallments, type Installment } from "./card-installments.ts";
 import { createResultsView } from "./panel.ts";
 import { fetchBalances, fetchStatement, type Statement } from "./sbi.ts";
-import { balanceSeries, readValuations } from "./valuations.ts";
+import { readValuations } from "./valuations.ts";
 
-export function mountLive(root: ShadowRoot, form: HTMLFormElement, scope: HTMLSelectElement) {
+export function mountLive(root: ShadowRoot, form: HTMLFormElement) {
   root.querySelector("#sample")!.remove();
   root.querySelector("input[name=json]")!.closest("label")!.remove();
   root.querySelector("small")!.remove();
@@ -30,7 +30,7 @@ export function mountLive(root: ShadowRoot, form: HTMLFormElement, scope: HTMLSe
   }
   const start = dateInput("明細開始日 ", from.toISOString().slice(0, 10));
   const end = dateInput("明細終了日 ", today);
-  let balances: unknown;
+  let valuations: ReturnType<typeof readValuations> = [];
   let entries: Statement[] = [];
   let coverage: Coverage | null = null;
   let exchangeNotice = "";
@@ -38,17 +38,14 @@ export function mountLive(root: ShadowRoot, form: HTMLFormElement, scope: HTMLSe
   let classificationNotice = "";
 
   function render() {
-    const selected = balanceSeries[scope.selectedIndex];
-    const includesCash = selected.key === "balances" || selected.key === "balancesWithoutIdeco";
-    review.hidden = !includesCash || !review.childElementCount;
-    let history = readValuations(balances, selected.key);
-    if (includesCash && coverage) {
+    review.hidden = !review.childElementCount;
+    let history = valuations;
+    if (coverage) {
       const { start, end } = coverage;
       history = history.filter(point => start <= point.date && point.date <= end);
     }
-    output.replaceChildren(results(history, includesCash ? entries : [], includesCash ? coverage : null));
-    if (!includesCash) output.prepend("預り金を除いた集計対象では、評価額のみ表示します。");
-    else if (coverage) {
+    output.replaceChildren(results(history, entries, coverage));
+    if (coverage) {
       if (installments.length) {
         const details = document.createElement("details");
         const title = document.createElement("summary");
@@ -95,15 +92,6 @@ export function mountLive(root: ShadowRoot, form: HTMLFormElement, scope: HTMLSe
       label.append(key + " ", select); review.append(label);
     }
   }
-  function renderScope() {
-    try {
-      render();
-    } catch {
-      review.hidden = true;
-      output.textContent = "この集計対象の評価額を読み取れません。";
-    }
-  }
-  scope.addEventListener("change", renderScope);
   review.hidden = true;
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -117,7 +105,7 @@ export function mountLive(root: ShadowRoot, form: HTMLFormElement, scope: HTMLSe
       const [assets, statement] = await Promise.allSettled([fetchBalances(), fetchStatement(range)]);
       coverage = null; entries = [];
       if (assets.status === "rejected") throw assets.reason;
-      balances = assets.value;
+      valuations = readValuations(assets.value);
       if (statement.status === "fulfilled") {
         entries = statement.value; coverage = range;
         const { matched, unmatchedTransfers } = reconcileInstallments(entries);
@@ -154,10 +142,9 @@ export function mountLive(root: ShadowRoot, form: HTMLFormElement, scope: HTMLSe
         status.textContent = statement.reason instanceof Error && statement.reason.message
           ? statement.reason.message : "入出金明細を読み取れませんでした。";
       }
-      scope.disabled = false;
-      renderScope();
+      render();
     } catch (error) {
-      scope.disabled = true; review.hidden = true;
+      review.hidden = true;
       status.textContent = error instanceof Error ? error.message : "取得に失敗しました。";
     } finally {
       fields.disabled = button.disabled = false;

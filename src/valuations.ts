@@ -1,17 +1,11 @@
 import type { Valuation } from "./analytics.ts";
 
-export const balanceSeries = [
-  { key: "balances", label: "預り金・iDeCoを含む" },
-  { key: "balancesWithoutDeposit", label: "預り金を除外" },
-  { key: "balancesWithoutIdeco", label: "iDeCoを除外" },
-  { key: "balancesWithoutDepositAndIdeco", label: "預り金・iDeCoを除外" }
-] as const;
-
-export function readValuations(data: unknown, key: typeof balanceSeries[number]["key"] = "balances"): Valuation[] {
+export function readValuations(data: unknown): Valuation[] {
+  const key = "balancesWithoutIdeco";
   const rows: unknown = data !== null && typeof data === "object" && Object.hasOwn(data, key)
     ? (data as Record<string, unknown>)[key] : undefined;
   if (!Array.isArray(rows)) {
-    throw new Error(`評価額JSONに ${key} 配列がありません。`);
+    throw new Error("iDeCoを除いた評価額を取得できませんでした。");
   }
 
   const dates = new Set<string>();
