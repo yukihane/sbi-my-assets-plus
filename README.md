@@ -45,4 +45,24 @@ pnpm build
 
 Windows 11でビルド後に `node scripts/check-preview.mjs` を実行すると、インストール済みのChromeとFirefoxを一時プロファイルで開き、グラフ表示とCSV再取込を検証します。標準以外の場所にある場合は `CHROME_PATH` と `FIREFOX_PATH` に実行ファイルのパスを指定してください。
 
-ビルド成果物は `dist/sbi-my-assets-plus.user.js` です。データの取得範囲、入出金の分類、損益の計算式は[取得と集計の仕様](./doc/design.md)に記載しています。
+データの取得範囲、入出金の分類、損益の計算式は[取得と集計の仕様](./doc/design.md)に記載しています。
+
+## TampermonkeyでDev版を試す
+
+`pnpm build` は毎回、同じコードから配布版とDev版を生成します。Dev版は別名で登録できるので、配布版をインストールしたまま試せます。
+
+| ファイル | Tampermonkeyでの名前 | 更新方法 |
+|---|---|---|
+| `dist/sbi-my-assets-plus.user.js` | SBI My Assets Plus | GitHub Releasesから更新 |
+| `dist/sbi-my-assets-plus-dev.user.js` | SBI My Assets Plus (Dev) | ビルド後に手動で貼り替え |
+
+1. 試したいブランチで `pnpm build` を実行し、`dist/sbi-my-assets-plus-dev.user.js` の全文をコピーします。ブランチの切り替えやrebase後も再ビルドしてください。
+2. Tampermonkeyのダッシュボードで配布版をオフにします。初回は「新規スクリプトを作成」を開き、2回目以降は既存の **SBI My Assets Plus (Dev)** を編集します。エディターの内容をすべて置き換え、保存します。
+3. Dev版だけをオンにし、[My資産](https://site.sbisec.co.jp/account/assets)を再読み込みして「運用成績（UserScript）」の「更新」を押します。
+4. 確認が終わったらDev版をオフ、配布版をオンにして、My資産を再読み込みします。
+
+PowerShellでは、ビルド後にリポジトリのルートで次のコマンドを実行すると、Dev版の全文をクリップボードにコピーできます。
+
+```powershell
+Get-Content -Raw -Encoding utf8 dist/sbi-my-assets-plus-dev.user.js | Set-Clipboard
+```
