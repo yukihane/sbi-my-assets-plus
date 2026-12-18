@@ -41,6 +41,12 @@ test("期間開始日の受渡を含め、祝日をまたぐ約定を全ペー�
   assert.equal(adjacentBusinessDay("2024-12-30", 1), "2025-01-06");
 });
 
+test("終了日より後の営業日の注文が混在しても期間内の受渡を照合できる", async t => {
+  const rows = ["2025-05-12", range.end, "2025-05-08"].map((businessDate, i) => ({ ...order(i), businessDate }));
+  t.mock.method(globalThis, "fetch", () => Response.json(mockPage(rows, 1)));
+  assert.deepEqual(await fetchExchanges(range), [{ settlement: range.end, incoming: false, yen: 1002 }]);
+});
+
 test("重複ページ・途中の件数変更・不正な確定金額で部分結果を返さない", async t => {
   const rows = Array.from({ length: 11 }, (_, i) => order(i));
   const fetch = t.mock.method(globalThis, "fetch");

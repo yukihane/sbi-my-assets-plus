@@ -38,7 +38,7 @@ export async function fetchExchanges(range: Coverage) {
     for (const row of orderDetails) {
       if (!record(row) || typeof row.businessDate !== "string" || !/^\d{4}-\d\d-\d\d$/.test(row.businessDate) ||
           new Date(row.businessDate).toJSON()?.slice(0, 10) !== row.businessDate ||
-          row.businessDate < start || row.businessDate > range.end ||
+          row.businessDate < start ||
           typeof row.orderNo !== "string" || !row.orderNo || typeof row.orderEventId !== "string" || !row.orderEventId ||
           typeof row.currencyCode !== "string" || typeof row.exchangeOrderStatus !== "string") {
         throw new Error("為替注文履歴の日付または注文情報が不正です。");
@@ -47,6 +47,8 @@ export async function fetchExchanges(range: Coverage) {
       if (seen.has(id)) throw new Error("為替注文履歴に重複した注文があります。");
       seen.add(id);
       if (row.currencyCode !== "USD" || row.exchangeOrderStatus !== "COMPLETED") continue;
+      // SBI may return later business dates. Their settlements are outside the statement period.
+      if (row.businessDate >= range.end) continue;
       if (row.exchangeTradeType !== "REAL" || row.displayOrderStatus !== "ORDER_FINISHED" ||
           (row.buySellCode !== "BUY" && row.buySellCode !== "SELL") || typeof row.netAmount !== "string") {
         throw new Error("米ドル約定の取引種別・方向・確定金額を確認できません。");
@@ -54,7 +56,6 @@ export async function fetchExchanges(range: Coverage) {
       let amount;
       try { amount = yen(row.netAmount); } catch { throw new Error("米ドル約定の円受渡金額が不正です。"); }
       if (amount === null || amount <= 0) throw new Error("米ドル約定の円受渡金額が不正です。");
-      if (row.businessDate === range.end) continue; // 受渡日は範囲の後
       const settlement = adjacentBusinessDay(row.businessDate, 1);
       if (settlement >= range.start && settlement <= range.end) {
         orders.push({ settlement, incoming: row.buySellCode === "SELL", yen: amount });
