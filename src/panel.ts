@@ -1,10 +1,8 @@
 import { analyze, type Coverage, type Flow, type Valuation } from "./analytics.ts";
 import { assetSeries, chart, profitSeries, provisionalSeries } from "./chart.ts";
+import { dailyCsv, netDeposits, statusText } from "./report.ts";
 
 const yen = (n: number | null) => n === null ? "—" : n.toLocaleString("ja-JP") + " 円";
-const statusText = {
-  ok: "集計済み", "no-history": "履歴不足", "missing-value": "評価額欠測", unclassified: "未分類"
-};
 
 export function createResultsView() {
   let selectedBase = "";
@@ -48,15 +46,13 @@ function results(result: ReturnType<typeof analyze>) {
   const latest = result.points.at(-1);
   if (!latest) { section.textContent = "資産評価額がありません。"; return section; }
   const summary = document.createElement("dl");
-  const net = latest.deposits !== null && latest.withdrawals !== null
-    ? latest.deposits - latest.withdrawals : null;
   const metrics = [
     ["入出金を除いた資産額", latest.status === "unclassified" ? "分類待ち" : yen(latest.adjustedValue)],
     ["基準日からの運用損益", (latest.profit !== null && latest.profit > 0 ? "+" : "") + yen(latest.profit)],
     ["最新評価額（" + latest.date + "）", yen(latest.value)],
     ["基準日の評価額（" + (result.initial?.date ?? "未確定") + "）", yen(result.initial?.yen ?? null)],
     ["累計外部入金", yen(latest.deposits)], ["累計外部出金", yen(latest.withdrawals)],
-    ["累計純入金", yen(net)]
+    ["累計純入金", yen(netDeposits(latest))]
   ];
   if (latest.provisionalAdjustedValue !== null) {
     metrics.splice(1, 0, [provisionalSeries.label, yen(latest.provisionalAdjustedValue)]);
@@ -93,7 +89,20 @@ function results(result: ReturnType<typeof analyze>) {
     }
   }
   details.append(title, table);
+  const download = document.createElement("button");
+  download.type = "button";
+  download.textContent = "評価日別の明細をCSVで保存";
+  download.addEventListener("click", () => {
+    const csv = new Blob([dailyCsv(result.points)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(csv);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `sbi-my-assets-plus_${result.points[0].date}_${latest.date}.csv`;
+    link.click();
+    // Allow the browser to start the download before releasing the file.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  });
   const lines = showProvisional ? [...assetSeries, provisionalSeries] : assetSeries;
-  section.append(summary, notice, chart(result.points, lines), chart(result.points, [profitSeries]), details);
+  section.append(summary, notice, download, chart(result.points, lines), chart(result.points, [profitSeries]), details);
   return section;
 }

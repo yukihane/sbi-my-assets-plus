@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { mkdtempDisposable, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { launch } from "puppeteer-core";
 
@@ -9,9 +13,25 @@ const browsers = {
 const preview = new URL("../dist/sbi-my-assets-plus-preview.html", import.meta.url);
 const csv = fileURLToPath(new URL("../dist/sample.csv", import.meta.url));
 for (const [name, executablePath] of Object.entries(browsers)) {
-  const browser = await launch({ browser: name, executablePath, headless: true });
+  await using downloads = await mkdtempDisposable(join(tmpdir(), "sbi-csv-"));
+  const browser = await launch({ browser: name, executablePath, headless: true,
+    downloadBehavior: { policy: "allow", downloadPath: downloads.path } });
   try {
     const page = await browser.newPage();
+    async function downloadCsv(start, end) {
+      const path = join(downloads.path, `sbi-my-assets-plus_${start}_${end}.csv`);
+      await page.locator("#sbi-my-assets-plus >>> #results button").click();
+      for (let i = 0; i < 100; i++) {
+        await delay(100);
+        try {
+          const text = await readFile(path, "utf8");
+          if (text.endsWith("\r\n")) return text.trimEnd().split("\r\n");
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+      }
+      assert.fail("評価日別のCSVが保存されませんでした");
+    }
     await page.goto(preview.href);
     const read = () => page.evaluate(() => {
       const root = document.querySelector("#sbi-my-assets-plus").shadowRoot;
@@ -41,6 +61,11 @@ for (const [name, executablePath] of Object.entries(browsers)) {
     assert.deepEqual(mid.chartStarts, ["2026-01-10", "2026-01-10"]);
     assert.deepEqual(mid.lastAmounts, ["1,230,800 円", "800 円"]);
     assert.deepEqual(await read(), { ...expected, profit: "+800 円", rows: 3 });
+    const saved = await downloadCsv("2026-01-10", "2026-01-24");
+    assert.equal(saved.length, 4);
+    assert.ok(saved[0].startsWith("\uFEFF評価日,"));
+    assert.equal(saved[1], "2026-01-10,1230000,1230000,1230000,0,0,0,0,,集計済み");
+    assert.equal(saved.at(-1), "2026-01-24,1180800,1230800,1180000,800,0,50000,-50000,,集計済み");
     await changeBase("");
     assert.deepEqual(await read(), expected);
     const input = await page.evaluateHandle(() =>
@@ -119,7 +144,7 @@ for (const [name, executablePath] of Object.entries(browsers)) {
       return root?.querySelector("button") && !root.querySelector("input[type=file]")
         && !root.querySelector("form select")
         && root.querySelector("form").textContent.includes("iDeCoを除いた証券口座の資産")
-        && !root.querySelector("tbody");
+        && !root.querySelector("tbody") && !root.querySelector("#results button");
     }));
     await page.evaluate(() => {
       const root = document.querySelector("#sbi-my-assets-plus").shadowRoot;
@@ -193,6 +218,8 @@ for (const [name, executablePath] of Object.entries(browsers)) {
       return root.querySelector("dd")?.textContent === "1,010,000 円" &&
         root.querySelector("dl div:nth-child(2) dd")?.textContent === "+110,000 円";
     });
+    const reclassified = await downloadCsv("2025-01-01", "2025-01-08");
+    assert.equal(reclassified.at(-1), "2025-01-08,1110000,1010000,1000000,110000,100000,0,100000,,集計済み");
     fxOrders = [{ businessDate: "2025-01-07", netAmount: "100000", currencyCode: "USD",
       buySellCode: "SELL", exchangeTradeType: "REAL", orderNo: "fixture", orderEventId: "fixture-event",
       exchangeOrderStatus: "COMPLETED", displayOrderStatus: "ORDER_FINISHED" }];
@@ -214,7 +241,7 @@ for (const [name, executablePath] of Object.entries(browsers)) {
         root.querySelector("#results").textContent.includes("貴金属口座への振替1件") &&
         root.querySelector("dd")?.textContent === "1,009,500 円";
     });
-    console.log(await browser.version(), "プレビュー・模擬サービスからの取得と集計 OK");
+    console.log(await browser.version(), "プレビュー・模擬サービスからの取得と集計・CSV保存 OK");
   } finally {
     await browser.close();
   }
